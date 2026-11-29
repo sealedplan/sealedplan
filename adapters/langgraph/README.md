@@ -4,6 +4,10 @@ Use a sealedplan runtime's actions as tools in a LangGraph agent. A tool call bu
 plan; if a person must approve it, the graph pauses with the plan as the interrupt
 value, and continues only for that plan's hash. Needs LangGraph 1.2 or later.
 
+```sh
+pip install sealedplan-langgraph
+```
+
 ```python
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.prebuilt import create_react_agent

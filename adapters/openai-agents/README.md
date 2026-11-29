@@ -5,6 +5,10 @@ agent. A tool call builds a plan; if a person must approve it, the run stops on 
 SDK's tool approval, and continues only once the plan is approved in the runtime's store.
 Needs `openai-agents` 0.26.
 
+```sh
+pip install sealedplan-openai-agents
+```
+
 ```python
 from agents import Agent
 from sealedplan_openai_agents import sealedplan_tools

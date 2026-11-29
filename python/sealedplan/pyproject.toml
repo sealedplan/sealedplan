@@ -1,9 +1,11 @@
 [project]
 name = "sealedplan"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Reference runtime for the sealedplan plan/approve/apply/compensate contract for agent actions"
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Ricky Brar" }]
 requires-python = ">=3.11"
 dependencies = ["pydantic>=2.7,<3"]
 classifiers = [
@@ -18,6 +20,12 @@ signing = ["pyjwt[crypto]>=2.10,<3"]
 
 [project.scripts]
 sealedplan = "sealedplan.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/sealedplan/sealedplan"
+Documentation = "https://github.com/sealedplan/sealedplan/tree/main/python/sealedplan#readme"
+Changelog = "https://github.com/sealedplan/sealedplan/blob/main/CHANGELOG.md"
+Issues = "https://github.com/sealedplan/sealedplan/issues"
 
 [build-system]
 requires = ["uv_build>=0.7.19,<0.8"]

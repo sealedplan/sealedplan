@@ -1,16 +1,24 @@
 [project]
 name = "sealedplan-langgraph"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Gate LangGraph tools on sealedplan: the plan is the interrupt, resume needs its hash"
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Ricky Brar" }]
 requires-python = ">=3.11"
-dependencies = ["sealedplan", "langgraph>=1.2,<2"]
+dependencies = ["sealedplan>=0.1,<0.2", "langgraph>=1.2,<2"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Programming Language :: Python :: 3",
     "Typing :: Typed",
 ]
+
+[project.urls]
+Homepage = "https://github.com/sealedplan/sealedplan"
+Documentation = "https://github.com/sealedplan/sealedplan/tree/main/adapters/langgraph#readme"
+Changelog = "https://github.com/sealedplan/sealedplan/blob/main/CHANGELOG.md"
+Issues = "https://github.com/sealedplan/sealedplan/issues"
 
 [build-system]
 requires = ["uv_build>=0.7.19,<0.8"]
