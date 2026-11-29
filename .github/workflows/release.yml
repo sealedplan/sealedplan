@@ -1,0 +1,72 @@
+# Publishes one package to PyPI with Trusted Publishing, so there is no token to store.
+# Each package has its own environment, pypi-<package>, whose reviewer approves the upload.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to publish (sealedplan goes before the adapters)
+        required: true
+        type: choice
+        options:
+          - sealedplan
+          - sealedplan-mcp
+          - sealedplan-langgraph
+          - sealedplan-openai-agents
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.package }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    env:
+      PACKAGE: ${{ inputs.package }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+      - run: ./scripts/verify.sh
+      - run: uv build --all-packages --no-sources --out-dir dist
+      - run: ./scripts/check-wheels.sh dist ${{ matrix.python }}
+      - name: Keep only the chosen package
+        if: matrix.python == '3.13'
+        run: |
+          mkdir upload
+          cp dist/"${PACKAGE//-/_}"-[0-9]*.whl dist/"${PACKAGE//-/_}"-[0-9]*.tar.gz upload/
+          ls -l upload
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.python == '3.13'
+        with:
+          name: dist
+          path: upload/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi-${{ inputs.package }}
+      url: https://pypi.org/project/${{ inputs.package }}/
+    permissions:
+      id-token: write # lets PyPI verify this workflow; nothing else needs it
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

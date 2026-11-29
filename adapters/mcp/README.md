@@ -1,8 +1,12 @@
 # sealedplan-mcp
 
 Serve a sealedplan runtime's actions as MCP tools, following the
-[MCP binding](../../spec/SPEC.md#12-mcp-binding-mcp-2026-07-28) of the contract. Needs
+[MCP binding](https://github.com/sealedplan/sealedplan/blob/main/spec/SPEC.md#12-mcp-binding-mcp-2026-07-28) of the contract. Needs
 the MCP Python SDK 2.3 or later (protocol 2026-07-28).
+
+```sh
+pip install sealedplan-mcp
+```
 
 ```python
 from sealedplan_mcp import create_server
