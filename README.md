@@ -1,4 +1,5 @@
 [![CI](https://github.com/sealedplan/sealedplan/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sealedplan/sealedplan/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/sealedplan?logo=pypi&logoColor=white)](https://pypi.org/project/sealedplan/)
 [![Python 3.11 | 3.12 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)](python/sealedplan/pyproject.toml)
 [![License: Apache-2.0](https://img.shields.io/github/license/sealedplan/sealedplan)](LICENSE)
 [![Spec: v0.1 draft](https://img.shields.io/badge/spec-v0.1%20draft-orange)](spec/SPEC.md)
@@ -76,9 +77,36 @@ There are three parties. Only the action touches the target system.
 The agent and the person never talk to each other directly. They share a plan store, a
 SQLite file in this runtime.
 
-## Try it
+## Install
+
+Needs Python 3.11 or later.
 
 ```bash
+pip install sealedplan
+```
+
+This installs the runtime, the `sealedplan` CLI and the reference actions. Add what you
+need:
+
+| For | Install |
+|---|---|
+| [Signed approvals](python/sealedplan/README.md#signed-approvals) | `pip install 'sealedplan[signing]'` |
+| [MCP](adapters/mcp) | `pip install sealedplan-mcp` |
+| [LangGraph](adapters/langgraph) | `pip install sealedplan-langgraph` |
+| [OpenAI Agents SDK](adapters/openai-agents) | `pip install sealedplan-openai-agents` |
+
+Each adapter installs `sealedplan` too. With uv, use `uv add` instead of `pip install`.
+sealedplan is pre-alpha and a minor release may break compatibility, so pin the version
+(for example `sealedplan>=0.1,<0.2`). See the [changelog](CHANGELOG.md).
+
+## Try it
+
+The examples are in this repository, not in the packages. To run them you need
+[uv](https://docs.astral.sh/uv/) and a clone:
+
+```bash
+git clone https://github.com/sealedplan/sealedplan.git
+cd sealedplan
 uv sync
 ```
 
@@ -93,7 +121,7 @@ terminals, and an example of writing your own action.
 
 ## Using it in code
 
-Set up a runtime and give it the actions this agent may use. Each action holds its own
+[Install `sealedplan`](#install), then set up a runtime and give it the actions this agent may use. Each action holds its own
 allowlist: here, which table and columns.
 
 ```python
@@ -240,7 +268,8 @@ To write your own action, see
 | [`adapters/langgraph`](adapters/langgraph) | LangGraph tools (`sealedplan-langgraph`). |
 | [`adapters/openai-agents`](adapters/openai-agents) | OpenAI Agents SDK tools (`sealedplan-openai-agents`). |
 
-Status: early draft. Expect breaking changes.
+Status: pre-alpha. Expect breaking changes. See [CONTRIBUTING.md](CONTRIBUTING.md) to
+contribute and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 
