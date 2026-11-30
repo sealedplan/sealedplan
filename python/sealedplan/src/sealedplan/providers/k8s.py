@@ -5,6 +5,13 @@ and its ``scale`` subresource, so this package needs no Kubernetes client. A bac
 maps them onto ``read_namespaced_deployment`` and ``replace_namespaced_deployment_scale``
 (or the equivalent REST calls) and raises :class:`KubeApiError` with the HTTP status.
 
+A backend must send each write once and never resend it. If the response to a write that
+succeeded is lost, the resend gets 409, and a change that was made is reported as
+``DRIFTED`` (or an undo that worked as a conflict). Let the connection error through
+instead: the plan becomes ``UNKNOWN`` and can be reconciled. The official ``kubernetes``
+client resends writes by default; set ``Configuration.retries = False`` before creating
+its ``ApiClient``.
+
 Drift uses ``metadata.generation`` as the version token, not ``resourceVersion``.
 ``resourceVersion`` changes on every status update (a pod becoming ready), so nearly
 every plan would drift before approval. ``generation`` changes only when the spec does:
@@ -66,7 +73,7 @@ class KubeApi(Protocol):
     ) -> Mapping[str, Any]:
         """Replace the scale subresource with ``metadata.resourceVersion`` set, so a
         stale version gets 409. ``dry_run`` is server-side (``dryRun=All``). Returns the
-        Scale object."""
+        Scale object. Must not resend the request, including on a lost connection."""
         ...
 
 
