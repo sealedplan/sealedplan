@@ -1,9 +1,11 @@
 """Reference action: scale a Kubernetes Deployment (the SPEC §5.2 example).
 
 The action talks to the cluster through :class:`KubeApi`, two calls on the Deployment
-and its ``scale`` subresource, so this package needs no Kubernetes client. A backend
-maps them onto ``read_namespaced_deployment`` and ``replace_namespaced_deployment_scale``
-(or the equivalent REST calls) and raises :class:`KubeApiError` with the HTTP status.
+and its ``scale`` subresource. Use
+:class:`~sealedplan.providers.k8s_lightkube.LightkubeApi` (``k8s`` extra) or your own
+backend, which maps the calls onto ``read_namespaced_deployment`` and
+``replace_namespaced_deployment_scale`` (or the equivalent REST calls) and raises
+:class:`KubeApiError` with the HTTP status.
 
 A backend must send each write once and never resend it. If the response to a write that
 succeeded is lost, the resend gets 409, and a change that was made is reported as

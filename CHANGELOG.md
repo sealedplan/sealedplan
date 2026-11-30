@@ -4,6 +4,15 @@ Covers the four Python packages: `sealedplan`, `sealedplan-mcp`, `sealedplan-lan
 and `sealedplan-openai-agents`. Package versions are separate from the contract version
 in [`spec/SPEC.md`](spec/SPEC.md). Before 1.0, a minor release may break compatibility.
 
+## Unreleased
+
+- `sealedplan`:
+  - `LightkubeApi`, a Kubernetes client for `k8s.scale_deployment`, with the `k8s` extra.
+  - Fixed: scaling a Deployment to zero made the change but left the plan `UNKNOWN`.
+  - Documented: a `KubeApi` client must never resend a write. If it does, a change that
+    was made can be reported as `DRIFTED`, or an undo that worked as a conflict. The
+    official `kubernetes` client resends writes by default.
+
 ## 0.1.1
 
 Makes the post-apply check (SPEC §8.5) harder to miss. The adapters now need
