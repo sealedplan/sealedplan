@@ -80,7 +80,7 @@ class FakeKube:
         scale = {
             "kind": "Scale",
             "metadata": {"name": name, "namespace": namespace},
-            "spec": {"replicas": replicas},
+            "spec": {"replicas": replicas} if replicas else {},  # the API omits zero
         }
         if dry_run:
             return scale
@@ -198,6 +198,15 @@ def test_apply(k8s: K8sEnv) -> None:
     assert result.applied.result == {"replicas": 6}
     assert result.applied.observed is not None
     assert result.applied.observed[DEPLOY_ID]["version"] == "8"
+
+
+def test_apply_scale_to_zero(k8s: K8sEnv) -> None:
+    plan = k8s.approved(0)
+    result = k8s.rt.execute(plan.plan_hash)
+    assert result.state is State.APPLIED
+    assert result.applied is not None
+    assert result.applied.result == {"replicas": 0}
+    assert k8s.kube.writes == [0]
 
 
 def test_status_churn_is_not_drift(k8s: K8sEnv) -> None:

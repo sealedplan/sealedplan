@@ -205,7 +205,9 @@ class ScaleDeployment:
             if exc.status in _REJECTED:
                 raise ApplyFailedError(str(exc)) from exc
             raise
-        return ctx.applied(plan, result={"replicas": scale["spec"]["replicas"]})
+        # The API server leaves zero out of the response: scaling to zero returns spec {}.
+        replicas = (scale.get("spec") or {}).get("replicas") or 0
+        return ctx.applied(plan, result={"replicas": replicas})
 
     def compensate(self, ctx: Context, plan: Plan, applied: Applied) -> None:
         assert plan.compensation is not None
