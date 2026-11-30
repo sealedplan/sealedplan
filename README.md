@@ -219,6 +219,37 @@ lets it continue only once the plan is approved in the store.
 | `COMPENSATED` | Undone. | |
 | `COMPENSATION_FAILED` | Undo refused, usually because someone changed the resource after apply. | A person decides; their change is never overwritten. |
 
+Drift checks cover only what the plan's preconditions cover. If something else changes
+after approval, it is not caught before apply.
+
+### Alerts
+
+To be told when an applied plan needs a look, pass `alert=`. It is called after an apply
+or a reconcile if `deviation` or `unchecked` is not empty. Slack and Microsoft Teams
+are built in:
+
+```python
+import os
+from sealedplan.notify import slack  # or teams
+
+rt = Runtime(SqliteStore("plans.db"), RUNTIME, alert=slack(os.environ["SLACK_WEBHOOK_URL"]))
+```
+
+For Slack, use an incoming webhook. For Teams, use a Workflows webhook ("When a Teams
+webhook request is received") that anyone can call; the old Office 365 connectors are
+retired. Either URL is a secret: anyone who has it can post to the channel. For any other
+platform, pass your own function that takes an `Alert`.
+
+An alert contains only the plan hash, the action name, and how many differences were
+found and how many resources could not be checked. Run `sealedplan show <hash>` for the
+details. The runtime waits for the alert. If it fails, that is logged and the plan's
+outcome does not change. Alerts are not saved or retried, so one can be lost; the result
+stays in the store.
+
+The senders are tested against a fake webhook, not yet against real Slack or Teams. A
+success response from Teams may not mean the message was posted, so send a test alert
+and check the channel.
+
 ### Who must approve
 
 The default policy looks at the plan's effect and risk. An action declares both, and

@@ -92,6 +92,15 @@ EKS, GKE and AKS sign-in has not been tested. The AWS CLI and `kubelogin` write 
 kubeconfig entries, and their plugins return tokens. The GKE plugin returns a `v1beta1`
 token, but check the `apiVersion` in your kubeconfig.
 
+## Alerts
+
+Pass `alert=` to `Runtime` to be told when an applied plan differs from what was approved,
+or could not be fully checked. `sealedplan.notify` has senders for Slack and Microsoft
+Teams, or pass your own function. Alerts contain only the plan hash, the action name and
+two counts. See the
+[project README](https://github.com/sealedplan/sealedplan/blob/main/README.md#alerts) for
+setup and limits.
+
 ## Signed approvals
 
 An approval that reaches the runtime through a party it does not trust (an MCP or A2A

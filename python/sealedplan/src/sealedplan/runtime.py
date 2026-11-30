@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -30,6 +31,7 @@ from sealedplan.models import (
     Trigger,
     whole_seconds,
 )
+from sealedplan.notify import Alert, AlertError
 from sealedplan.policy import (
     Decision,
     DefaultPolicy,
@@ -43,6 +45,8 @@ from sealedplan.policy import (
 from sealedplan.preconditions import PreconditionResult, evaluate
 from sealedplan.state import State, can_transition
 from sealedplan.store import PlanRecord, SqliteStore, StateConflictError
+
+_log = logging.getLogger(__name__)
 
 
 class SealedPlanError(Exception):
@@ -163,6 +167,9 @@ class Runtime:
     # Checks a detached JWS on approvals from untrusted channels (§5.3 rule 8). With none
     # configured, such approvals are refused.
     verify_signature: Callable[[Approval], bool] | None = None
+    # Called after a plan becomes APPLIED if its post-apply check found a difference or
+    # could not check something (§8.5). It blocks the caller, so it should be quick.
+    alert: Callable[[Alert], None] | None = None
     _actions: dict[str, BoundAction] = field(default_factory=dict, init=False)
 
     def now(self) -> datetime:
@@ -441,7 +448,19 @@ class Runtime:
             self.now(),
             _check_detail(deviation, unchecked),
         )
+        self._alert(plan, deviation, unchecked)
         return Execution(State.APPLIED, applied, deviation=deviation, unchecked=unchecked)
+
+    def _alert(self, plan: Plan, deviation: Sequence[Deviation], unchecked: Sequence[str]) -> None:
+        """Alert once the outcome is stored. A failed alert never changes it (§8.5)."""
+        if self.alert is None or not (deviation or unchecked):
+            return
+        try:
+            self.alert(Alert(plan.plan_hash, plan.action.name, len(deviation), len(unchecked)))
+        except Exception as exc:
+            # Other messages can include a webhook URL, which is a secret: log the type.
+            reason = str(exc) if isinstance(exc, AlertError) else type(exc).__name__
+            _log.warning("alert for plan %s was not sent: %s", plan.plan_hash, reason)
 
     def _observe_changes(
         self, bound: BoundAction, plan: Plan, ctx: Context
@@ -644,13 +663,20 @@ class Runtime:
             "outcome": "succeeded" if found is State.APPLIED else "failed",
             "finished_at": now,
         }
-        detail = None
+        deviation: tuple[Deviation, ...] = ()
+        unchecked: tuple[str, ...] = ()
         if found is State.APPLIED:
             update["observed"] = self._observe_changes(bound, record.plan, ctx)
             update["error"] = None
-            detail = _check_detail(*self._deviation(bound, record.plan, ctx))
+            deviation, unchecked = self._deviation(bound, record.plan, ctx)
         base = applied or ctx.applied(record.plan)
         self.store.record_applied(
-            base.model_copy(update=update), State.UNKNOWN, found, self.identity, now, detail
+            base.model_copy(update=update),
+            State.UNKNOWN,
+            found,
+            self.identity,
+            now,
+            _check_detail(deviation, unchecked),
         )
+        self._alert(record.plan, deviation, unchecked)
         return found
