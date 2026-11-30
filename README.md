@@ -43,8 +43,10 @@ that world, can run.
 - **A stale approval writes nothing.** Just before applying, the runtime checks that the
   system still looks as it did when the person approved. If it doesn't, the result is
   `DRIFTED` and nothing is written, like Terraform with a stale saved plan.
-- **Undo is built in, and safe.** Every plan carries its undo. Undo refuses to overwrite
-  a change someone made afterwards, and a failed multi-step run undoes its earlier steps.
+- **Undo is built in, and safe.** Plans for reversible or compensatable changes carry
+  their undo; irreversible ones can't and are never auto-approved. Undo refuses to
+  overwrite a change someone made afterwards, and a failed multi-step run undoes its
+  earlier steps where it can.
 - **People only where it matters.** Policy looks at the plan's effect and risk. It
   approves low-risk reversible changes automatically, asks one person for risky ones and
   two people for destructive ones.
