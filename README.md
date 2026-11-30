@@ -242,13 +242,11 @@ platform, pass your own function that takes an `Alert`.
 
 An alert contains only the plan hash, the action name, and how many differences were
 found and how many resources could not be checked. Run `sealedplan show <hash>` for the
-details. The runtime waits for the alert. If it fails, that is logged and the plan's
-outcome does not change. Alerts are not saved or retried, so one can be lost; the result
-stays in the store.
+details. If an alert fails, that is logged and the plan's outcome does not change. Alerts
+are not saved or retried, so one can be lost; the result stays in the store.
 
-The senders are tested against a fake webhook, not yet against real Slack or Teams. A
-success response from Teams may not mean the message was posted, so send a test alert
-and check the channel.
+The runtime waits for each alert, so keep your own function quick: a slow one also delays
+other adapter calls. Send a test alert to check your setup.
 
 ### Who must approve
 

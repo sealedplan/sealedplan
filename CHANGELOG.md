@@ -4,7 +4,9 @@ Covers the four Python packages: `sealedplan`, `sealedplan-mcp`, `sealedplan-lan
 and `sealedplan-openai-agents`. Package versions are separate from the contract version
 in [`spec/SPEC.md`](spec/SPEC.md). Before 1.0, a minor release may break compatibility.
 
-## Unreleased
+## 0.1.3
+
+Only `sealedplan` changes. The adapters stay at 0.1.1 and work with this version.
 
 - `sealedplan`:
   - `Runtime(alert=...)` is called after an apply or reconcile that finds a difference
