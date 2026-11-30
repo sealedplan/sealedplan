@@ -246,9 +246,12 @@ details. The runtime waits for the alert. If it fails, that is logged and the pl
 outcome does not change. Alerts are not saved or retried, so one can be lost; the result
 stays in the store.
 
-The senders are tested against a fake webhook, not yet against real Slack or Teams. A
-success response from Teams may not mean the message was posted, so send a test alert
-and check the channel.
+The adapters also wait, and hold their lock on the runtime while they do. A slow alert
+delays other calls that use the same runtime, including the MCP approval page. Keep your
+own alert function quick, or have it pass the alert to a background queue.
+
+The automated tests use a fake webhook. A success response from Teams may not mean the
+message was posted, so send a test alert and check the channel.
 
 ### Who must approve
 
