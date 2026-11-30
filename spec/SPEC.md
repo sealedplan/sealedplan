@@ -520,7 +520,7 @@ resource the plan did not list, is a **deviation**. Policy decides whether a dev
 triggers compensation. The default is to alert and not compensate.
 
 Events record only transitions (§5.6), so a deviation is recorded in the `detail` of
-the `APPLYING → APPLIED` event:
+the event that enters APPLIED, whether from APPLYING or, after reconcile, from UNKNOWN:
 
 ```json
 {"deviation": [{"resource": "<resource id>", "path": "/value", "expected": 5, "observed": 6}],

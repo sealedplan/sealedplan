@@ -30,6 +30,10 @@ system directly.
 If the system changed after approval, the retry returns a tool error listing the failed
 preconditions, and nothing is written.
 
+After an apply, the result text and the metadata say if a field ended up different from
+the plan (`deviation`) or a resource could not be checked (`unchecked`). A repeated call
+for a plan that is already applied reports them again.
+
 While the plan waits, a client that supports elicitation shows the person a message
 saying how to approve. Answering that message is **not** an approval: the server reads
 approvals only from its own store. A client without elicitation gets a state-only

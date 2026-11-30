@@ -15,7 +15,7 @@ import json
 import os
 import sys
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -59,7 +59,12 @@ def short_hash(plan_hash: str) -> str:
     return plan_hash[:HASH_PREFIX]
 
 
-def render_plan(record: PlanRecord, approvals: Sequence[Approval]) -> str:
+def render_plan(
+    record: PlanRecord,
+    approvals: Sequence[Approval],
+    check: Mapping[str, Any] | None = None,
+) -> str:
+    """``check`` is the recorded post-apply check, from ``store.post_apply_check``."""
     plan = record.plan
     lines: list[str] = []
 
@@ -144,6 +149,16 @@ def render_plan(record: PlanRecord, approvals: Sequence[Approval]) -> str:
         )
         if ap.comment:
             lines.append(f"    comment: {_text(ap.comment)}")
+
+    if check:
+        lines += ["", "post-apply check"]
+        for d in check.get("deviation", []):
+            where = f"{_text(d['resource'])} {_text(d['path'])}".rstrip()
+            lines.append(
+                f"  differs  {where}: planned {_json(d['expected'])}, found {_json(d['observed'])}"
+            )
+        for res_id in check.get("unchecked", []):
+            lines.append(f"  not checked  {_text(res_id)}")
     return "\n".join(lines)
 
 
@@ -208,7 +223,8 @@ def _cmd_show(store: SqliteStore, args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(record.plan.to_obj(), ensure_ascii=True, sort_keys=True, indent=2))
     else:
-        print(render_plan(record, store.approvals(record.plan.plan_hash)))
+        plan_hash = record.plan.plan_hash
+        print(render_plan(record, store.approvals(plan_hash), store.post_apply_check(plan_hash)))
     return 0
 
 

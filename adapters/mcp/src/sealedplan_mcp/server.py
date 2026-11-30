@@ -234,13 +234,17 @@ class PlanApply(Extension):
                 return _error("the plan has expired; call the tool again for a new plan")
             return self._input_required(plan, ctx)
         if record.state is State.APPROVED:
-            return _execution_result(plan, self.runtime.execute(plan.plan_hash, applier=agent))
+            execution = self.runtime.execute(plan.plan_hash, applier=agent)
+            check = self.runtime.store.post_apply_check(plan.plan_hash)
+            return _execution_result(plan, execution, check)
         if record.state is State.APPLIED:
             applied = self.runtime.store.applied(plan.plan_hash)
+            check = self.runtime.store.post_apply_check(plan.plan_hash)
             return _result(
-                f"Already applied: {plan.summary}",
+                f"Already applied: {plan.summary}{_check_text(check)}",
                 {"plan_hash": plan.plan_hash, "state": str(State.APPLIED)}
-                | ({"applied": applied.to_obj()} if applied else {}),
+                | ({"applied": applied.to_obj()} if applied else {})
+                | check,
             )
         message = {
             State.DENIED: "Policy denied this change",
@@ -361,12 +365,23 @@ def _plan_result(record: PlanRecord) -> CallToolResult:
     )
 
 
-def _execution_result(plan: Plan, execution: Execution) -> CallToolResult:
+def _check_text(check: Mapping[str, Any]) -> str:
+    """What the post-apply check found, in words; the values are in the metadata."""
+    text = ""
+    if deviation := check.get("deviation"):
+        where = ", ".join(f"{d['resource']} {d['path']}".rstrip() for d in deviation)
+        text += f"\nWarning: the result differs from the plan: {where}"
+    if unchecked := check.get("unchecked"):
+        text += f"\nWarning: the result could not be checked: {', '.join(unchecked)}"
+    return text
+
+
+def _execution_result(plan: Plan, execution: Execution, check: Mapping[str, Any]) -> CallToolResult:
     meta: dict[str, Any] = {"plan_hash": plan.plan_hash, "state": str(execution.state)}
     if execution.applied is not None:
         meta["applied"] = execution.applied.to_obj()
     if execution.state is State.APPLIED:
-        return _result(f"Applied: {plan.summary}", meta)
+        return _result(f"Applied: {plan.summary}{_check_text(check)}", {**meta, **check})
     if execution.state is State.DRIFTED:
         failed = [r.to_obj() for r in execution.drift]
         meta["failed_preconditions"] = failed

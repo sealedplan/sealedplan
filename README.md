@@ -211,7 +211,7 @@ lets it continue only once the plan is approved in the store.
 
 | State | Meaning | What to do |
 |---|---|---|
-| `APPLIED` | The approved change was made. `result.deviation` lists any field that ended up different from the plan. | Nothing, or `compensate` to undo. Check `deviation` if it is not empty. |
+| `APPLIED` | The approved change was made. `result.deviation` lists any field that ended up different from the plan, and `result.unchecked` any resource that could not be checked. | Nothing, or `compensate` to undo. Look at `deviation` and `unchecked` if they are not empty; `sealedplan show` prints both. |
 | `DRIFTED` | A precondition no longer held. Nothing was written. | Propose again; the person sees the new values. |
 | `FAILED` | The target refused the change. Nothing was written. | Read `error`; propose again if it makes sense. |
 | `UNKNOWN` | The change may or may not have happened, for example after a lost connection. | `rt.reconcile(plan_hash)` asks the action to check; if it cannot tell, a person decides. |

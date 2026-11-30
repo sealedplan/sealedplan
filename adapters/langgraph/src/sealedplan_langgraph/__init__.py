@@ -98,18 +98,18 @@ def run_action(
             break
         answer = interrupt(_interrupt_value(record))
         if not isinstance(answer, Mapping) or answer.get("plan_hash") != plan_hash:
-            return _outcome(record, error="the resume value names a different plan")
+            with _lock(runtime):
+                return _outcome(runtime, record, error="the resume value names a different plan")
         with _lock(runtime):
             record = runtime.store.get(plan_hash)
         if record.state is not State.PENDING_APPROVAL:
             break
 
-    if record.state is State.APPROVED:
-        with _lock(runtime):
+    with _lock(runtime):
+        if record.state is State.APPROVED:
             execution = runtime.execute(plan_hash, applier=agent)
-            record = runtime.store.get(plan_hash)
-        return _outcome(record, execution)
-    return _outcome(record)
+            return _outcome(runtime, runtime.store.get(plan_hash), execution)
+        return _outcome(runtime, record)
 
 
 def _existing(
@@ -150,9 +150,16 @@ _MESSAGES = {
 
 
 def _outcome(
-    record: PlanRecord, execution: Execution | None = None, *, error: str | None = None
+    runtime: Runtime,
+    record: PlanRecord,
+    execution: Execution | None = None,
+    *,
+    error: str | None = None,
 ) -> dict[str, Any]:
-    """What the tool returns to the model: JSON-ready, never the raw exception."""
+    """What the tool returns to the model: JSON-ready, never the raw exception.
+
+    Reads the store, so call it with the runtime's lock held.
+    """
     plan = record.plan
     message = _MESSAGES.get(record.state, f"The plan is {record.state}")
     out: dict[str, Any] = {
@@ -166,10 +173,10 @@ def _outcome(
             out["applied"] = execution.applied.to_obj()
         if execution.drift:
             out["failed_preconditions"] = [r.to_obj() for r in execution.drift]
-        if execution.deviation:
-            out["deviation"] = [d.to_obj() for d in execution.deviation]
         if execution.error:
             out["error"] = execution.error
+    if record.state is State.APPLIED:
+        out.update(runtime.store.post_apply_check(plan.plan_hash))
     if error is not None:
         out["error"] = error
     return out

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -72,10 +72,12 @@ class World:
     applies: int = 0
     compensations: list[str] = field(default_factory=list)
     blind: bool = False
+    blind_after_put: bool = False
 
     def put(self, key: str, value: int) -> None:
         cell = self.cells.setdefault(key, Cell(value, 0))
         cell.value, cell.version = value, cell.version + 1
+        self.blind = self.blind or self.blind_after_put
 
 
 def _res(key: str) -> ResourceRef:
@@ -295,7 +297,38 @@ def test_resource_the_action_cannot_observe_is_unchecked(env: Env) -> None:
     result = env.rt.execute(plan.plan_hash)
     assert result.state is State.APPLIED
     assert result.deviation == ()
+    assert result.unchecked == ("test://k",)
     assert env.store.events(plan.plan_hash)[-1].detail == {"unchecked": ["test://k"]}
+
+
+def test_failed_observation_after_apply_does_not_change_the_outcome(env: Env) -> None:
+    plan = env.propose("test.set_low")
+    env.world.blind_after_put = True
+    result = env.rt.execute(plan.plan_hash)
+    assert result.state is State.APPLIED
+    assert result.unchecked == ("test://k",)
+    assert result.applied is not None
+    assert result.applied.observed is None
+    # With nothing to compare against, compensation refuses rather than overwrite (§9.3).
+    env.world.blind = env.world.blind_after_put = False
+    assert env.rt.compensate(plan.plan_hash).outcome == "conflict"
+    assert env.world.compensations == []
+
+
+def test_post_apply_check_is_read_back_from_the_store(env: Env) -> None:
+    plan = env.propose("test.set_low")
+    assert env.store.post_apply_check(plan.plan_hash) == {}
+    env.world.fail_next = "skew"
+    result = env.rt.execute(plan.plan_hash)
+    expected = {"deviation": [d.to_obj() for d in result.deviation]}
+    assert env.store.post_apply_check(plan.plan_hash) == expected
+    env.rt.compensate(plan.plan_hash)  # adds later events
+    assert env.state(plan) is State.COMPENSATED
+    assert env.store.post_apply_check(plan.plan_hash) == expected
+
+    clean = env.propose("test.set_low", key="a")
+    env.rt.execute(clean.plan_hash)
+    assert env.store.post_apply_check(clean.plan_hash) == {}
 
 
 def test_compare_skips_sensitive_and_unprojected_fields() -> None:
@@ -511,6 +544,47 @@ def test_recover_moves_applying_to_unknown_and_reconciles(tmp_path: Any) -> None
     applied = restarted.store.applied(plan.plan_hash)
     assert applied is not None
     assert applied.outcome == "succeeded"
+
+
+def test_reconcile_records_deviation(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    plan = env.propose("test.set_low")
+    env.world.fail_next = "timeout"
+    assert env.rt.execute(plan.plan_hash).state is State.UNKNOWN
+    env.world.put("k", 6)  # the write landed, but not as planned
+    bound = env.rt.actions()["test.set_low"]
+    monkeypatch.setitem(
+        env.rt._actions,
+        "test.set_low",
+        replace(bound, reconcile=lambda ctx, plan, applied: State.APPLIED),
+    )
+    assert env.rt.reconcile(plan.plan_hash) is State.APPLIED
+    last = env.store.events(plan.plan_hash)[-1]
+    assert (last.from_, last.to) == (State.UNKNOWN, State.APPLIED)
+    assert last.detail == {
+        "deviation": [{"resource": "test://k", "path": "/value", "expected": 5, "observed": 6}]
+    }
+    assert env.store.post_apply_check(plan.plan_hash) == last.detail
+    assert env.world.compensations == []
+    assert env.store.verify_events()
+
+
+def test_failed_observation_in_reconcile_does_not_change_the_outcome(env: Env) -> None:
+    plan = env.propose("test.set_low")
+    env.world.fail_next = "timeout"
+    env.rt.execute(plan.plan_hash)
+    env.world.put("k", 5)
+    env.world.blind = True
+    assert env.rt.reconcile(plan.plan_hash) is State.APPLIED
+    assert env.store.post_apply_check(plan.plan_hash) == {"unchecked": ["test://k"]}
+
+
+def test_reconcile_to_failed_records_no_check(env: Env) -> None:
+    plan = env.propose("test.set_low")
+    env.world.fail_next = "timeout"
+    env.rt.execute(plan.plan_hash)
+    assert env.rt.reconcile(plan.plan_hash) is State.FAILED
+    assert env.store.events(plan.plan_hash)[-1].detail is None
+    assert env.store.post_apply_check(plan.plan_hash) == {}
 
 
 def test_recover_mid_compensation_escalates(env: Env) -> None:

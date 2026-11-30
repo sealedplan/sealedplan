@@ -30,7 +30,9 @@ system directly. Interrupts need a checkpointer.
 | `deny` | The tool returns `state: DENIED` with the plan hash. Nothing is written. |
 
 The tool returns a JSON object to the model: `state`, `plan_hash`, `summary`, `message`,
-and where they apply `applied`, `failed_preconditions` (drift), `deviation` and `error`.
+and where they apply `applied`, `failed_preconditions` (drift), `deviation` (fields that
+ended up different from the plan), `unchecked` (resources that could not be checked) and
+`error`.
 
 ## Approving and resuming
 

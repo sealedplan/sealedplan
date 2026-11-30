@@ -97,9 +97,16 @@ _MESSAGES = {
 
 
 def _outcome(
-    record: PlanRecord, execution: Execution | None = None, *, error: str | None = None
+    runtime: Runtime,
+    record: PlanRecord,
+    execution: Execution | None = None,
+    *,
+    error: str | None = None,
 ) -> dict[str, Any]:
-    """What the tool returns to the model: JSON-ready, never the raw exception."""
+    """What the tool returns to the model: JSON-ready, never the raw exception.
+
+    Reads the store, so call it with the runtime's lock held.
+    """
     plan = record.plan
     message = _MESSAGES.get(record.state, f"The plan is {record.state}")
     out: dict[str, Any] = {
@@ -113,10 +120,10 @@ def _outcome(
             out["applied"] = execution.applied.to_obj()
         if execution.drift:
             out["failed_preconditions"] = [r.to_obj() for r in execution.drift]
-        if execution.deviation:
-            out["deviation"] = [d.to_obj() for d in execution.deviation]
         if execution.error:
             out["error"] = execution.error
+    if record.state is State.APPLIED:
+        out.update(runtime.store.post_apply_check(plan.plan_hash))
     if error is not None:
         out["error"] = error
     return out
@@ -183,13 +190,15 @@ def sealedplan_tool(
                 record = runtime.store.get(plan_hash)
             if record.state is State.PENDING_APPROVAL:
                 out = _outcome(
-                    record, error="the run was approved, but the plan was not; nothing written"
+                    runtime,
+                    record,
+                    error="the run was approved, but the plan was not; nothing written",
                 )
             elif record.state is State.APPROVED:
                 execution = runtime.execute(plan_hash, applier=agent)
-                out = _outcome(runtime.store.get(plan_hash), execution)
+                out = _outcome(runtime, runtime.store.get(plan_hash), execution)
             else:
-                out = _outcome(record)
+                out = _outcome(runtime, record)
         return json.dumps(out)
 
     owner = getattr(bound.plan, "__self__", None)
@@ -248,5 +257,5 @@ def resolve_approvals(runtime: Runtime, state: RunState[Any, Any]) -> list[dict[
             elif record.state is State.PENDING_APPROVAL:
                 waiting.append(_interrupt_value(record, call_id))
             else:
-                state.reject(item, rejection_message=json.dumps(_outcome(record)))
+                state.reject(item, rejection_message=json.dumps(_outcome(runtime, record)))
     return waiting

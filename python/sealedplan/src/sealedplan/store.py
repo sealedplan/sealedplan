@@ -433,6 +433,18 @@ class SqliteStore:
         ).fetchone()
         return Applied.model_validate(json.loads(row["body"])) if row else None
 
+    def post_apply_check(self, plan_hash: str) -> dict[str, Any]:
+        """``deviation`` and ``unchecked`` as recorded on entering APPLIED (§8.5).
+
+        Keys are missing when there was nothing to record; a plan that never reached
+        APPLIED gives an empty dict.
+        """
+        for event in self.events(plan_hash):
+            if event.to is State.APPLIED:
+                detail = event.detail or {}
+                return {k: detail[k] for k in ("deviation", "unchecked") if k in detail}
+        return {}
+
     def record_compensated(
         self,
         compensated: Compensated,
