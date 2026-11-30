@@ -57,11 +57,10 @@ The package also has actions for Kubernetes, HTTP JSON APIs and Terraform. See t
 ## Kubernetes
 
 `k8s.scale_deployment` needs a Kubernetes client. The `k8s` extra adds one, built on
-[lightkube](https://github.com/gtsystem/lightkube). It is not in a release yet. From a
-clone of the repository:
+[lightkube](https://github.com/gtsystem/lightkube):
 
 ```sh
-pip install './python/sealedplan[k8s]'
+pip install 'sealedplan[k8s]'
 ```
 
 ```python
