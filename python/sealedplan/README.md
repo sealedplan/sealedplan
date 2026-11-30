@@ -54,6 +54,45 @@ The package also has actions for Kubernetes, HTTP JSON APIs and Terraform. See t
 [MCP](https://github.com/sealedplan/sealedplan/tree/main/adapters/mcp), [LangGraph](https://github.com/sealedplan/sealedplan/tree/main/adapters/langgraph) and the
 [OpenAI Agents SDK](https://github.com/sealedplan/sealedplan/tree/main/adapters/openai-agents).
 
+## Kubernetes
+
+`k8s.scale_deployment` needs a Kubernetes client. The `k8s` extra adds one, built on
+[lightkube](https://github.com/gtsystem/lightkube). It is not in a release yet. From a
+clone of the repository:
+
+```sh
+pip install './python/sealedplan[k8s]'
+```
+
+```python
+from lightkube import KubeConfig
+from sealedplan.providers.k8s import ScaleDeployment
+from sealedplan.providers.k8s_lightkube import LightkubeApi
+
+api = LightkubeApi(KubeConfig.from_file("~/.kube/config"), context="prod")
+rt.register(ScaleDeployment(api, cluster="prod"))
+```
+
+In a pod, use `KubeConfig.from_service_account()` with `context="default"`. The context
+is required, so changing kubectl's current context does not change the target cluster.
+
+If the response to a write is lost, the write is not resent: the plan becomes `UNKNOWN`
+and can be reconciled. lightkube may repeat a request only after a 401, which is safe
+because the API server refused the first one.
+
+Sign-in is lightkube's:
+
+| Method | Supported |
+|---|---|
+| Client certificates, tokens, token files, basic auth | Yes |
+| Exec plugins using `v1beta1` or `v1alpha1` that return a token | Yes |
+| Exec plugins using `v1`, or that return a client certificate | No |
+| `auth-provider` entries | No |
+
+EKS, GKE and AKS sign-in has not been tested. The AWS CLI and `kubelogin` write `v1beta1`
+kubeconfig entries, and their plugins return tokens. The GKE plugin returns a `v1beta1`
+token, but check the `apiVersion` in your kubeconfig.
+
 ## Signed approvals
 
 An approval that reaches the runtime through a party it does not trust (an MCP or A2A
