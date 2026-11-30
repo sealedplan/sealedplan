@@ -5,7 +5,8 @@ four questions for the runtime:
 
 - ``plan``: what would this change do? Read the system, change nothing, and describe
   the change: before/after, what must still be true to apply it (preconditions), and
-  how to undo it (compensation).
+  how to undo it (compensation). Only preconditions are checked for drift, so add one
+  for everything the approval relies on.
 - ``observe``: what does this resource look like right now? The runtime uses it to
   re-check preconditions just before applying, and to spot later edits before undoing.
 - ``apply``: make exactly the planned change.
