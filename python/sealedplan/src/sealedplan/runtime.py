@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
@@ -101,6 +101,8 @@ class Execution:
     error: str | None = None
     # Set only for APPLIED. Recorded, not acted on: the default is to alert (§8.5).
     deviation: tuple[Deviation, ...] = ()
+    # Resource ids the runtime could not observe after apply. Set only for APPLIED.
+    unchecked: tuple[str, ...] = ()
 
 
 def utc_now() -> datetime:
@@ -131,6 +133,18 @@ def _compare(
         elif want != got:
             out.append(Deviation(res_id, here, want, got))
     return out
+
+
+def _check_detail(
+    deviation: Sequence[Deviation], unchecked: Sequence[str]
+) -> dict[str, Any] | None:
+    """The post-apply check as the event that enters APPLIED records it (§8.5)."""
+    detail: dict[str, Any] = {}
+    if deviation:
+        detail["deviation"] = [d.to_obj() for d in deviation]
+    if unchecked:
+        detail["unchecked"] = list(unchecked)
+    return detail or None
 
 
 @dataclass
@@ -419,30 +433,39 @@ class Runtime:
         observed = applied.observed or self._observe_changes(bound, plan, ctx)
         applied = applied.model_copy(update={"finished_at": self.now(), "observed": observed})
         deviation, unchecked = self._deviation(bound, plan, ctx)
-        check: dict[str, Any] = {}
-        if deviation:
-            check["deviation"] = [d.to_obj() for d in deviation]
-        if unchecked:
-            check["unchecked"] = unchecked
         self.store.record_applied(
-            applied, State.APPLYING, State.APPLIED, self.identity, self.now(), check or None
+            applied,
+            State.APPLYING,
+            State.APPLIED,
+            self.identity,
+            self.now(),
+            _check_detail(deviation, unchecked),
         )
-        return Execution(State.APPLIED, applied, deviation=deviation)
+        return Execution(State.APPLIED, applied, deviation=deviation, unchecked=unchecked)
 
     def _observe_changes(
         self, bound: BoundAction, plan: Plan, ctx: Context
     ) -> dict[str, Any] | None:
+        """Snapshot every changed resource, or None if any cannot be observed.
+
+        The change has already happened, so a failure must not change the outcome
+        (§8.5). A partial snapshot would let compensation skip the missing resources'
+        checks; with none, it refuses unless the plan has its own preconditions (§9.3).
+        """
         observed: dict[str, Any] = {}
         for change in plan.changes:
             res = change.resource
             if res.id not in observed:
-                snap = bound.observe(ctx, res).snapshot()
+                try:
+                    snap = bound.observe(ctx, res).snapshot()
+                except Exception:
+                    return None
                 observed[res.id] = {"type": res.type, **snap}
         return observed or None
 
     def _deviation(
         self, bound: BoundAction, plan: Plan, ctx: Context
-    ) -> tuple[tuple[Deviation, ...], list[str]]:
+    ) -> tuple[tuple[Deviation, ...], tuple[str, ...]]:
         """Compare each changed resource with the plan's ``after`` (§8.5).
 
         Only fields the action's observation projects are compared, and fields marked
@@ -469,7 +492,7 @@ class Runtime:
                 continue
             skip = {p.removeprefix("/after") for p in change.sensitive or ()}
             found.extend(_compare(res_id, "", change.after, now.state, skip))
-        return tuple(found), unchecked
+        return tuple(found), tuple(unchecked)
 
     # --- compensate --------------------------------------------------------------------
 
@@ -621,11 +644,13 @@ class Runtime:
             "outcome": "succeeded" if found is State.APPLIED else "failed",
             "finished_at": now,
         }
+        detail = None
         if found is State.APPLIED:
             update["observed"] = self._observe_changes(bound, record.plan, ctx)
             update["error"] = None
+            detail = _check_detail(*self._deviation(bound, record.plan, ctx))
         base = applied or ctx.applied(record.plan)
         self.store.record_applied(
-            base.model_copy(update=update), State.UNKNOWN, found, self.identity, now
+            base.model_copy(update=update), State.UNKNOWN, found, self.identity, now, detail
         )
         return found

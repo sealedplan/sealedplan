@@ -35,7 +35,12 @@ from sealedplan.policy import Decision, DefaultPolicy, PolicyContext, PolicyResu
 from sealedplan.preconditions import ABSENT, Observation
 from sealedplan.runtime import Runtime
 from sealedplan.store import SqliteStore
-from sealedplan_langgraph import INTERRUPT_KIND, sealedplan_tool, sealedplan_tools
+from sealedplan_langgraph import (
+    INTERRUPT_KIND,
+    run_action,
+    sealedplan_tool,
+    sealedplan_tools,
+)
 
 ISSUER = "https://idp.example.com"
 AGENT = Principal(id="agent", issuer=ISSUER, kind="agent")
@@ -195,6 +200,50 @@ def test_auto_approved_change_applies_without_pausing(rt: Runtime, flags: Flags)
     assert out["state"] == "APPLIED"
     assert "applied" in out
     assert flags.enabled["banner"] is True
+
+
+def run_banner(rt: Runtime) -> dict[str, Any]:
+    """One call under a fixed key, as a re-run of the same node makes it."""
+    params = {"name": "banner", "enabled": True}
+    return run_action(rt, "flags.set", params, agent=AGENT, idempotency_key="call-1")
+
+
+def test_deviation_is_reported_on_first_and_repeat_calls(
+    rt: Runtime, flags: Flags, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def lost_write(name: str, on: bool) -> None:
+        """The target accepts the write but does not keep it."""
+
+    monkeypatch.setattr(flags, "set", lost_write)
+    for _ in range(2):
+        out = run_banner(rt)
+        assert out["state"] == "APPLIED"
+        assert out["deviation"] == [
+            {
+                "resource": "flag://banner",
+                "path": "/enabled",
+                "expected": True,
+                "observed": False,
+            }
+        ]
+        assert "unchecked" not in out
+    assert len(rt.store.list_plans()) == 1
+
+
+def test_unchecked_is_reported_on_first_and_repeat_calls(
+    rt: Runtime, flags: Flags, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def set_then_hide(name: str, on: bool) -> None:
+        flags.enabled[name] = on
+        del flags.revision[name]  # observe() fails from now on
+
+    monkeypatch.setattr(flags, "set", set_then_hide)
+    for _ in range(2):
+        out = run_banner(rt)
+        assert out["state"] == "APPLIED"
+        assert out["unchecked"] == ["flag://banner"]
+        assert "deviation" not in out
+    assert len(rt.store.list_plans()) == 1
 
 
 def test_risky_change_pauses_with_the_plan_and_resumes_after_approval(

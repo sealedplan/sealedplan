@@ -91,7 +91,11 @@ class SetFlag:
         name = resource.id.removeprefix("flag://")
         if name not in self.flags.enabled:
             return ABSENT
-        return Observation(exists=True, version=str(self.flags.revision[name]))
+        return Observation(
+            exists=True,
+            version=str(self.flags.revision[name]),
+            state={"enabled": self.flags.enabled[name]},
+        )
 
     def apply(self, ctx: Context, plan: Plan) -> Applied:
         self.flags.set(plan.params["name"], plan.params["enabled"])
@@ -320,6 +324,58 @@ async def test_explicit_plan_then_apply(rt: Runtime, flags: Flags) -> None:
     assert not applied.is_error, text(applied)
     assert ext(applied)["state"] == "APPLIED"
     assert flags.enabled["payments.provider"] is True
+
+
+async def test_deviation_is_reported_on_first_and_repeat_calls(
+    rt: Runtime, flags: Flags, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def lost_write(name: str, on: bool) -> None:
+        """The target accepts the write but does not keep it."""
+
+    monkeypatch.setattr(flags, "set", lost_write)
+    args = {"name": "banner", "enabled": True}
+    async with Client(create_server(rt, agent=AGENT)) as client:
+        planned = await client.call_tool("flags_set", args, meta=mode(mode="plan"))
+        apply = mode(mode="apply", plan_hash=planned.structured_content["plan_hash"])
+        first = await client.call_tool("flags_set", args, meta=apply)
+        again = await client.call_tool("flags_set", args, meta=apply)
+    assert text(first).startswith("Applied:")
+    assert text(again).startswith("Already applied:")
+    for result in (first, again):
+        assert not result.is_error, text(result)
+        assert ext(result)["state"] == "APPLIED"
+        assert ext(result)["deviation"] == [
+            {
+                "resource": "flag://banner",
+                "path": "/enabled",
+                "expected": True,
+                "observed": False,
+            }
+        ]
+        assert "unchecked" not in ext(result)
+        assert result.structured_content == ext(result)
+        assert "differs from the plan: flag://banner /enabled" in text(result)
+
+
+async def test_unchecked_is_reported_on_first_and_repeat_calls(
+    rt: Runtime, flags: Flags, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def set_then_hide(name: str, on: bool) -> None:
+        flags.enabled[name] = on
+        del flags.revision[name]  # observe() fails from now on
+
+    monkeypatch.setattr(flags, "set", set_then_hide)
+    args = {"name": "banner", "enabled": True}
+    async with Client(create_server(rt, agent=AGENT)) as client:
+        planned = await client.call_tool("flags_set", args, meta=mode(mode="plan"))
+        apply = mode(mode="apply", plan_hash=planned.structured_content["plan_hash"])
+        first = await client.call_tool("flags_set", args, meta=apply)
+        again = await client.call_tool("flags_set", args, meta=apply)
+    for result in (first, again):
+        assert not result.is_error, text(result)
+        assert ext(result)["unchecked"] == ["flag://banner"]
+        assert "deviation" not in ext(result)
+        assert "could not be checked: flag://banner" in text(result)
 
 
 async def test_explicit_apply_refuses_different_arguments(rt: Runtime, flags: Flags) -> None:

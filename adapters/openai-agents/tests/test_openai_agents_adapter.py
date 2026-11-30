@@ -217,6 +217,44 @@ def test_auto_approved_change_applies_without_pausing(rt: Runtime, flags: Flags)
     assert flags.enabled["banner"] is True
 
 
+def test_deviation_is_reported_on_first_and_repeat_calls(
+    rt: Runtime, flags: Flags, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def lost_write(name: str, on: bool) -> None:
+        """The target accepts the write but does not keep it."""
+
+    monkeypatch.setattr(flags, "set", lost_write)
+    for _ in range(2):
+        out = tool_output(run(agent(rt, "banner"), "turn the banner on"))
+        assert out["state"] == "APPLIED"
+        assert out["deviation"] == [
+            {
+                "resource": "flag://banner",
+                "path": "/enabled",
+                "expected": True,
+                "observed": False,
+            }
+        ]
+        assert "unchecked" not in out
+    assert len(rt.store.list_plans()) == 1
+
+
+def test_unchecked_is_reported_on_first_and_repeat_calls(
+    rt: Runtime, flags: Flags, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def set_then_hide(name: str, on: bool) -> None:
+        flags.enabled[name] = on
+        del flags.revision[name]  # observe() fails from now on
+
+    monkeypatch.setattr(flags, "set", set_then_hide)
+    for _ in range(2):
+        out = tool_output(run(agent(rt, "banner"), "turn the banner on"))
+        assert out["state"] == "APPLIED"
+        assert out["unchecked"] == ["flag://banner"]
+        assert "deviation" not in out
+    assert len(rt.store.list_plans()) == 1
+
+
 def test_risky_change_pauses_and_resumes_after_approval(rt: Runtime, flags: Flags) -> None:
     a = agent(rt, "payments.provider")
     result = run(a, "switch the payment provider")

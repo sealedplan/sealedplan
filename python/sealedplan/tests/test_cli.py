@@ -74,6 +74,27 @@ def test_show_escapes_terminal_control_characters(
     assert "\\u202e" in out
 
 
+def test_show_prints_what_the_post_apply_check_found(
+    env: Env, db: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    skewed = env.propose("test.set_low", key=SPOOF)
+    assert run(db, "show", skewed.plan_hash) == 0
+    assert "post-apply check" not in capsys.readouterr().out
+    env.world.fail_next = "skew"
+    env.rt.execute(skewed.plan_hash)
+    assert run(db, "show", skewed.plan_hash) == 0
+    out = capsys.readouterr().out
+    assert "post-apply check" in out
+    assert "differs  test://k\\x1b[2J\\u202e /value: planned 5, found 6" in out
+    assert "\x1b" not in out
+
+    blind = env.propose("test.set_low", key="a")
+    env.world.fail_next = "blind"
+    env.rt.execute(blind.plan_hash)
+    assert run(db, "show", blind.plan_hash) == 0
+    assert "not checked  test://a" in capsys.readouterr().out
+
+
 def test_show_json_is_the_plan(env: Env, db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     plan = env.propose()
     assert run(db, "show", "--json", plan.plan_hash) == 0
