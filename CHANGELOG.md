@@ -4,6 +4,26 @@ Covers the four Python packages: `sealedplan`, `sealedplan-mcp`, `sealedplan-lan
 and `sealedplan-openai-agents`. Package versions are separate from the contract version
 in [`spec/SPEC.md`](spec/SPEC.md). Before 1.0, a minor release may break compatibility.
 
+## 0.1.1
+
+Makes the post-apply check (SPEC §8.5) harder to miss. The adapters now need
+`sealedplan` 0.1.1 or later.
+
+- `sealedplan`:
+  - Fixed: if a changed resource could not be observed after a successful apply,
+    `execute` raised and left the plan `APPLYING`, and `reconcile` left it `UNKNOWN`. The
+    plan is now `APPLIED`. If the post-apply snapshot is incomplete, none is saved, so
+    undo is refused unless the plan has its own compensation preconditions.
+  - `Execution.unchecked` lists resources that could not be checked after apply.
+  - `reconcile` now compares the result with the plan when a plan becomes `APPLIED`, and
+    records what it finds.
+  - `SqliteStore.post_apply_check` reads back the recorded `deviation` and `unchecked`,
+    and `sealedplan show` prints them.
+- `sealedplan-mcp`: results include `deviation` and `unchecked`, and the text warns about
+  them. A repeated call for an applied plan reports them again.
+- `sealedplan-langgraph` and `sealedplan-openai-agents`: results include `unchecked` as
+  well as `deviation`. A repeated call for an applied plan reports both again.
+
 ## 0.1.0
 
 First release. Pre-alpha, implementing the v0.1 draft of the contract.

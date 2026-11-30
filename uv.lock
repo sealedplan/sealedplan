@@ -1887,7 +1887,7 @@ wheels = [
 
 [[package]]
 name = "sealedplan"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "python/sealedplan" }
 dependencies = [
     { name = "pydantic" },
@@ -1907,7 +1907,7 @@ provides-extras = ["signing"]
 
 [[package]]
 name = "sealedplan-langgraph"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "adapters/langgraph" }
 dependencies = [
     { name = "langgraph" },
@@ -1922,7 +1922,7 @@ requires-dist = [
 
 [[package]]
 name = "sealedplan-mcp"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "adapters/mcp" }
 dependencies = [
     { name = "mcp" },
@@ -1939,7 +1939,7 @@ requires-dist = [
 
 [[package]]
 name = "sealedplan-openai-agents"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "adapters/openai-agents" }
 dependencies = [
     { name = "openai-agents" },
